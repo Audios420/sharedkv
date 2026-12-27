@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.20)
+project(sharedkv CXX)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(sharedkv STATIC src/sharedkv.cpp)
+target_include_directories(sharedkv PUBLIC src)
+
+# Shader logic on the CPU. Clang only: it needs _Float16 and ignores Metal attributes.
+add_executable(selftest-cpu tests/selftest.cpp)
+target_link_libraries(selftest-cpu PRIVATE sharedkv)
+target_compile_options(selftest-cpu PRIVATE -Wno-unknown-attributes -Wno-ignored-attributes)
+
+if(APPLE)
+  enable_language(OBJCXX)
+  set(CMAKE_OBJCXX_STANDARD 17)
+  target_sources(sharedkv PRIVATE src/metal_device.mm)
+  set_source_files_properties(src/metal_device.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(sharedkv PUBLIC "-framework Metal" "-framework Foundation")
+  add_executable(selftest-metal tests/selftest.cpp)
+  target_compile_definitions(selftest-metal PRIVATE SKV_METAL)
+  target_link_libraries(selftest-metal PRIVATE sharedkv)
+endif()
+
+# Capture tool: cmake -DLLAMA_CPP_DIR=/path/to/llama.cpp
+if(LLAMA_CPP_DIR)
+  set(LLAMA_BUILD_COMMON OFF CACHE BOOL "")
+  set(LLAMA_BUILD_TESTS OFF CACHE BOOL "")
+  set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "")
+  set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "")
+  set(LLAMA_BUILD_SERVER OFF CACHE BOOL "")
+  add_subdirectory(${LLAMA_CPP_DIR} llama.cpp EXCLUDE_FROM_ALL)
+  add_executable(skv-capture tools/skv_capture.cpp)
+  target_link_libraries(skv-capture PRIVATE llama)
+endif()

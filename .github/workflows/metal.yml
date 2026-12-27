@@ -1,0 +1,23 @@
+name: metal
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv venv && venv/bin/pip install numpy gguf
+      - run: cmake -B build && cmake --build build -j
+      - run: |
+          venv/bin/python tests/make_test_codec.py a.gguf
+          venv/bin/python tests/make_test_codec.py b.gguf --interleaved
+          venv/bin/python tests/make_test_codec.py full.gguf --full
+      - name: Shader logic on the CPU
+        run: ./build/selftest-cpu a.gguf 777 && ./build/selftest-cpu b.gguf 777
+      - name: Metal
+        run: |
+          for n in 1 64 777 5000; do ./build/selftest-metal a.gguf $n metal; ./build/selftest-metal b.gguf $n metal; done
+      - name: Metal, Qwen3-4B-sized codec
+        run: ./build/selftest-metal full.gguf 4096 metal

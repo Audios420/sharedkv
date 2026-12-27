@@ -1,0 +1,4 @@
+build/
+venv/
+*.gguf
+__pycache__/
